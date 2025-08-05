@@ -1,0 +1,42 @@
+#editor {
+    font-family: monospace;
+    background: #333;
+    color:limegreen;
+    border: 1px solid #ccc;
+    padding: 10px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 2px;
+    align-items: start;
+    cursor: text;
+    min-height: 2em;
+
+    span {
+        white-space: pre;
+        border: 1px solid lightgray;
+        aspect-ratio: 1;
+        display: block;
+        /*       flex: 1; */
+        height: 1.5em;
+        width: 1.4em;
+        place-content: center;
+        text-align: center;
+        border-radius: 3px;
+
+        &.cursor {
+            display: inline-block;
+            width: 1ch;
+            background: black;
+            color: white;
+            animation: blink 1s step-start infinite;
+        }
+    }
+}
+
+
+@keyframes blink {
+    50% {
+        background: white;
+        color: black;
+    }
+}

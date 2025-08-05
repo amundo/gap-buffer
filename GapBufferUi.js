@@ -2,7 +2,7 @@ import { GapBuffer } from './GapBuffer.js'
 
 const editor = document.getElementById('editor')
 const buffer = new GapBuffer(20)
-
+window.buffer = buffer // Expose for debugging
 function render() {
   editor.innerHTML = ''
   const chars = buffer.buffer
