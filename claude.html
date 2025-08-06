@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Glossed Text Gap Buffer Editor</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            margin: 20px;
+            background: #f5f5f5;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 30px;
+        }
+
+        #editor {
+            background: #2a2a2a;
+            color: #e0e0e0;
+            border: 2px solid #555;
+            padding: 20px;
+            border-radius: 8px;
+            min-height: 200px;
+            cursor: text;
+            outline: none;
+            font-size: 16px;
+            line-height: 1.6;
+        }
+
+        .word-unit {
+            display: inline-block;
+            margin: 2px;
+            vertical-align: top;
+            border: 1px solid #555;
+            border-radius: 4px;
+            background: #333;
+            padding: 8px;
+            min-width: 60px;
+            text-align: center;
+            position: relative;
+        }
+
+        .word-unit.active {
+            border-color: #4CAF50;
+            box-shadow: 0 0 8px rgba(76, 175, 80, 0.3);
+        }
+
+        .word-unit.editing {
+            border-color: #2196F3;
+            box-shadow: 0 0 8px rgba(33, 150, 243, 0.3);
+        }
+
+        .surface-form {
+            color: #4CAF50;
+            font-weight: bold;
+            margin-bottom: 4px;
+            min-height: 20px;
+        }
+
+        .gloss {
+            color: #FFC107;
+            font-size: 0.9em;
+            font-style: italic;
+            min-height: 18px;
+        }
+
+        .morphemes {
+            color: #81C784;
+            font-size: 0.8em;
+            margin-top: 4px;
+            border-top: 1px solid #555;
+            padding-top: 4px;
+        }
+
+        .gap-cursor {
+            display: inline-block;
+            width: 3px;
+            height: 60px;
+            background: #FF5722;
+            animation: blink 1s step-start infinite;
+            margin: 0 2px;
+            vertical-align: top;
+        }
+
+        @keyframes blink {
+            50% {
+                opacity: 0.3;
+            }
+        }
+
+        .edit-panel {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: #2a2a2a;
+            border: 2px solid #4CAF50;
+            border-radius: 8px;
+            padding: 20px;
+            min-width: 300px;
+            z-index: 1000;
+            color: #e0e0e0;
+        }
+
+        .edit-panel input, .edit-panel textarea {
+            width: 100%;
+            padding: 8px;
+            margin: 8px 0;
+            background: #333;
+            border: 1px solid #555;
+            border-radius: 4px;
+            color: #e0e0e0;
+            font-family: monospace;
+        }
+
+        .edit-panel label {
+            display: block;
+            margin-top: 12px;
+            color: #4CAF50;
+            font-weight: bold;
+        }
+
+        .edit-panel button {
+            background: #4CAF50;
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            border-radius: 4px;
+            margin: 10px 5px 0 0;
+            cursor: pointer;
+        }
+
+        .edit-panel button:hover {
+            background: #45a049;
+        }
+
+        .edit-panel button.cancel {
+            background: #666;
+        }
+
+        .controls {
+            margin-bottom: 20px;
+            padding: 15px;
+            background: white;
+            border-radius: 8px;
+            border: 1px solid #ddd;
+        }
+
+        .controls button {
+            background: #2196F3;
+            color: white;
+            border: none;
+            padding: 8px 12px;
+            border-radius: 4px;
+            margin-right: 10px;
+            cursor: pointer;
+        }
+
+        .controls button:hover {
+            background: #1976D2;
+        }
+
+        .help {
+            margin-top: 20px;
+            padding: 15px;
+            background: #e3f2fd;
+            border-radius: 8px;
+            border-left: 4px solid #2196F3;
+        }
+    </style>
+</head>
+<body>
+    <h1>Glossed Text Gap Buffer Editor</h1>
+    
+    <div class="controls">
+        <button onclick="addSampleText()">Load Sample Text</button>
+        <button onclick="exportData()">Export Data</button>
+        <button onclick="clearEditor()">Clear</button>
+    </div>
+
+    <div id="editor" tabindex="0"></div>
+
+    <div class="help">
+        <strong>Usage:</strong>
+        <ul>
+            <li><strong>Type words:</strong> Just type normally - words are automatically segmented</li>
+            <li><strong>Arrow keys:</strong> Navigate between words</li>
+            <li><strong>Enter:</strong> Edit the current word's gloss and morphology</li>
+            <li><strong>Delete/Backspace:</strong> Remove words</li>
+            <li><strong>Space:</strong> Create new word</li>
+        </ul>
+    </div>
+
+    <script type="module">
+        class WordUnit {
+            constructor(surface = '') {
+                this.surface = surface;
+                this.gloss = '';
+                this.morphemes = []; // Array of { form: string, gloss: string }
+                this.pos = '';
+                this.notes = '';
+            }
+
+            toString() {
+                return this.surface;
+            }
+
+            isEmpty() {
+                return this.surface.length === 0;
+            }
+        }
+
+        class GlossedTextBuffer {
+            constructor(initialSize = 10) {
+                this.buffer = new Array(initialSize).fill(null);
+                this.gapStart = 0;
+                this.gapEnd = initialSize;
+                this.currentWord = new WordUnit();
+            }
+
+            get length() {
+                return this.buffer.length - (this.gapEnd - this.gapStart);
+            }
+
+            _ensureGap(size) {
+                if (this.gapEnd - this.gapStart >= size) return;
+
+                const newGapSize = Math.max(size, this.buffer.length);
+                const newBuffer = new Array(this.buffer.length + newGapSize).fill(null);
+
+                // Copy before gap
+                for (let i = 0; i < this.gapStart; i++) {
+                    newBuffer[i] = this.buffer[i];
+                }
+
+                // Copy after gap
+                const afterGapCount = this.buffer.length - this.gapEnd;
+                for (let i = 0; i < afterGapCount; i++) {
+                    newBuffer[newBuffer.length - afterGapCount + i] = this.buffer[this.gapEnd + i];
+                }
+
+                this.gapEnd = newBuffer.length - afterGapCount;
+                this.buffer = newBuffer;
+            }
+
+            moveCursor(position) {
+                if (position < 0 || position > this.length) {
+                    throw new Error('Invalid cursor position');
+                }
+
+                if (position < this.gapStart) {
+                    // Move gap left
+                    const shift = this.gapStart - position;
+                    for (let i = 0; i < shift; i++) {
+                        this.buffer[this.gapEnd - 1 - i] = this.buffer[this.gapStart - 1 - i];
+                        this.buffer[this.gapStart - 1 - i] = null;
+                    }
+                    this.gapStart -= shift;
+                    this.gapEnd -= shift;
+                } else if (position > this.gapStart) {
+                    // Move gap right
+                    const shift = position - this.gapStart;
+                    for (let i = 0; i < shift; i++) {
+                        this.buffer[this.gapStart + i] = this.buffer[this.gapEnd + i];
+                        this.buffer[this.gapEnd + i] = null;
+                    }
+                    this.gapStart += shift;
+                    this.gapEnd += shift;
+                }
+            }
+
+            insertWord(word) {
+                this._ensureGap(1);
+                this.buffer[this.gapStart++] = word;
+            }
+
+            deleteWord() {
+                if (this.gapEnd < this.buffer.length) {
+                    this.buffer[this.gapEnd++] = null;
+                }
+            }
+
+            backspaceWord() {
+                if (this.gapStart > 0) {
+                    this.buffer[--this.gapStart] = null;
+                }
+            }
+
+            getWords() {
+                return this.buffer.filter(w => w !== null);
+            }
+
+            getWordAt(position) {
+                const words = this.getWords();
+                return words[position] || null;
+            }
+        }
+
+        class GlossedTextEditor {
+            constructor(editorElement) {
+                this.editor = editorElement;
+                this.buffer = new GlossedTextBuffer(50);
+                this.currentWordBuffer = '';
+                this.editingWord = null;
+                this.editPanel = null;
+                
+                this.setupEventListeners();
+                this.render();
+            }
+
+            setupEventListeners() {
+                this.editor.addEventListener('keydown', (e) => this.handleKeyDown(e));
+                this.editor.addEventListener('click', (e) => this.handleClick(e));
+            }
+
+            handleKeyDown(e) {
+                e.preventDefault();
+                
+                if (this.editPanel) return; // Don't handle keys while editing
+
+                if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
+                    if (e.key === ' ') {
+                        this.finishCurrentWord();
+                    } else {
+                        this.currentWordBuffer += e.key;
+                    }
+                } else if (e.key === 'Backspace') {
+                    if (this.currentWordBuffer.length > 0) {
+                        this.currentWordBuffer = this.currentWordBuffer.slice(0, -1);
+                    } else {
+                        this.buffer.backspaceWord();
+                    }
+                } else if (e.key === 'Delete') {
+                    this.buffer.deleteWord();
+                } else if (e.key === 'ArrowLeft') {
+                    this.finishCurrentWord();
+                    if (this.buffer.gapStart > 0) {
+                        this.buffer.moveCursor(this.buffer.gapStart - 1);
+                    }
+                } else if (e.key === 'ArrowRight') {
+                    this.finishCurrentWord();
+                    if (this.buffer.gapStart < this.buffer.length) {
+                        this.buffer.moveCursor(this.buffer.gapStart + 1);
+                    }
+                } else if (e.key === 'Enter') {
+                    this.editCurrentWord();
+                }
+                
+                this.render();
+            }
+
+            handleClick(e) {
+                const wordElement = e.target.closest('.word-unit');
+                if (wordElement) {
+                    const position = parseInt(wordElement.dataset.position);
+                    this.finishCurrentWord();
+                    this.buffer.moveCursor(position + 1);
+                    this.render();
+                }
+            }
+
+            finishCurrentWord() {
+                if (this.currentWordBuffer.trim().length > 0) {
+                    const word = new WordUnit(this.currentWordBuffer.trim());
+                    this.buffer.insertWord(word);
+                    this.currentWordBuffer = '';
+                }
+            }
+
+            editCurrentWord() {
+                this.finishCurrentWord();
+                
+                let wordToEdit;
+                if (this.buffer.gapStart > 0) {
+                    // Edit the word before the cursor
+                    const words = this.buffer.getWords();
+                    const wordIndex = this.buffer.gapStart - 1;
+                    wordToEdit = words[wordIndex];
+                } else {
+                    return; // No word to edit
+                }
+
+                this.showEditPanel(wordToEdit);
+            }
+
+            showEditPanel(word) {
+                this.editingWord = word;
+                
+                this.editPanel = document.createElement('div');
+                this.editPanel.className = 'edit-panel';
+                this.editPanel.innerHTML = `
+                    <h3>Edit Word</h3>
+                    <label>Surface Form:</label>
+                    <input type="text" id="surface" value="${word.surface}">
+                    
+                    <label>Gloss:</label>
+                    <input type="text" id="gloss" value="${word.gloss}" placeholder="e.g., house, walk-PAST">
+                    
+                    <label>Part of Speech:</label>
+                    <input type="text" id="pos" value="${word.pos}" placeholder="e.g., NOUN, VERB">
+                    
+                    <label>Morphemes (form:gloss pairs, space-separated):</label>
+                    <input type="text" id="morphemes" value="${word.morphemes.map(m => `${m.form}:${m.gloss}`).join(' ')}" placeholder="e.g., walk:walk ed:PAST">
+                    
+                    <label>Notes:</label>
+                    <textarea id="notes" rows="3">${word.notes}</textarea>
+                    
+                    <div>
+                        <button onclick="glossEditor.saveEdit()">Save</button>
+                        <button class="cancel" onclick="glossEditor.cancelEdit()">Cancel</button>
+                    </div>
+                `;
+                
+                document.body.appendChild(this.editPanel);
+                this.editPanel.querySelector('#surface').focus();
+            }
+
+            saveEdit() {
+                if (!this.editingWord || !this.editPanel) return;
+
+                this.editingWord.surface = this.editPanel.querySelector('#surface').value;
+                this.editingWord.gloss = this.editPanel.querySelector('#gloss').value;
+                this.editingWord.pos = this.editPanel.querySelector('#pos').value;
+                
+                // Parse morphemes in form:gloss format
+                const morphemeInput = this.editPanel.querySelector('#morphemes').value;
+                this.editingWord.morphemes = morphemeInput.split(/\s+/)
+                    .filter(m => m.trim())
+                    .map(m => {
+                        const [form, gloss] = m.split(':');
+                        return { 
+                            form: form || m, 
+                            gloss: gloss || '' 
+                        };
+                    });
+                
+                this.editingWord.notes = this.editPanel.querySelector('#notes').value;
+
+                this.cancelEdit();
+                this.render();
+            }
+
+            cancelEdit() {
+                if (this.editPanel) {
+                    document.body.removeChild(this.editPanel);
+                    this.editPanel = null;
+                    this.editingWord = null;
+                    this.editor.focus();
+                }
+            }
+
+            render() {
+                this.editor.innerHTML = '';
+                const words = this.buffer.getWords();
+
+                // Render words before cursor
+                for (let i = 0; i < this.buffer.gapStart; i++) {
+                    if (this.buffer.buffer[i]) {
+                        this.renderWord(this.buffer.buffer[i], i);
+                    }
+                }
+
+                // Render current word being typed
+                if (this.currentWordBuffer.length > 0) {
+                    const tempWord = new WordUnit(this.currentWordBuffer);
+                    const wordEl = this.renderWord(tempWord, -1);
+                    wordEl.classList.add('editing');
+                }
+
+                // Render gap cursor
+                const cursor = document.createElement('div');
+                cursor.className = 'gap-cursor';
+                this.editor.appendChild(cursor);
+
+                // Render words after cursor
+                for (let i = this.buffer.gapEnd; i < this.buffer.buffer.length; i++) {
+                    if (this.buffer.buffer[i]) {
+                        const position = i - (this.buffer.gapEnd - this.buffer.gapStart);
+                        this.renderWord(this.buffer.buffer[i], position);
+                    }
+                }
+            }
+
+            renderWord(word, position) {
+                const wordEl = document.createElement('div');
+                wordEl.className = 'word-unit';
+                wordEl.dataset.position = position;
+
+                const surfaceEl = document.createElement('div');
+                surfaceEl.className = 'surface-form';
+                surfaceEl.textContent = word.surface || '?';
+
+                const glossEl = document.createElement('div');
+                glossEl.className = 'gloss';
+                glossEl.textContent = word.gloss || '—';
+
+                wordEl.appendChild(surfaceEl);
+                wordEl.appendChild(glossEl);
+
+                if (word.morphemes.length > 0) {
+                    const morphEl = document.createElement('div');
+                    morphEl.className = 'morphemes';
+                    morphEl.textContent = word.morphemes.map(m => m.form).join('-') + 
+                                         ' | ' + 
+                                         word.morphemes.map(m => m.gloss).join('-');
+                    wordEl.appendChild(morphEl);
+                }
+
+                this.editor.appendChild(wordEl);
+                return wordEl;
+            }
+
+            exportData() {
+                const words = this.buffer.getWords();
+                return {
+                    words: words.map(w => ({
+                        surface: w.surface,
+                        gloss: w.gloss,
+                        pos: w.pos,
+                        morphemes: w.morphemes, // Already in correct format
+                        notes: w.notes
+                    })),
+                    timestamp: new Date().toISOString()
+                };
+            }
+
+            loadSampleText() {
+                this.buffer = new GlossedTextBuffer(50);
+                this.currentWordBuffer = '';
+
+                const sampleWords = [
+                    { surface: 'casa', gloss: 'house', pos: 'NOUN', morphemes: [{ form: 'cas', gloss: 'house' }, { form: 'a', gloss: 'FEM' }] },
+                    { surface: 'blanca', gloss: 'white', pos: 'ADJ', morphemes: [{ form: 'blanc', gloss: 'white' }, { form: 'a', gloss: 'FEM' }] },
+                    { surface: 'es', gloss: 'is', pos: 'VERB', morphemes: [{ form: 'es', gloss: 'be.3SG' }] },
+                    { surface: 'muy', gloss: 'very', pos: 'ADV', morphemes: [{ form: 'muy', gloss: 'very' }] },
+                    { surface: 'grande', gloss: 'big', pos: 'ADJ', morphemes: [{ form: 'grand', gloss: 'big' }, { form: 'e', gloss: 'M/F' }] }
+                ];
+
+                sampleWords.forEach(wordData => {
+                    const word = new WordUnit(wordData.surface);
+                    Object.assign(word, wordData);
+                    this.buffer.insertWord(word);
+                });
+
+                this.render();
+            }
+
+            clear() {
+                this.buffer = new GlossedTextBuffer(50);
+                this.currentWordBuffer = '';
+                this.render();
+            }
+        }
+
+        // Initialize editor
+        const editor = document.getElementById('editor');
+        const glossEditor = new GlossedTextEditor(editor);
+        
+        // Make functions available globally
+        window.glossEditor = glossEditor;
+        window.addSampleText = () => glossEditor.loadSampleText();
+        window.exportData = () => {
+            const data = glossEditor.exportData();
+            console.log('Exported data:', data);
+            alert('Data exported to console. Check browser developer tools.');
+        };
+        window.clearEditor = () => glossEditor.clear();
+
+        // Focus editor
+        editor.focus();
+    </script>
+</body>
+</html>

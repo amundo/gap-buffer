@@ -3,12 +3,13 @@ import { GapBuffer } from './GapBuffer.js'
 const editor = document.getElementById('editor')
 const buffer = new GapBuffer(20)
 window.buffer = buffer // Expose for debugging
+
 function render() {
   editor.innerHTML = ''
   const chars = buffer.buffer
 
+  let logicalIndex = 0
   for (let i = 0; i < chars.length; i++) {
-    const span = document.createElement('span')
     if (i === buffer.gapStart) {
       const cursor = document.createElement('span')
       cursor.className = 'cursor'
@@ -17,18 +18,26 @@ function render() {
     }
 
     if (i < buffer.gapStart || i >= buffer.gapEnd) {
+      const span = document.createElement('span')
       span.textContent = chars[i]
+      span.addEventListener('click', () => {
+        buffer.moveCursor(logicalIndex)
+        render()
+      })
       editor.appendChild(span)
+      logicalIndex++
     }
   }
 
-  if (buffer.gapStart === chars.length) {
+  // If cursor is at the very end
+  if (buffer.gapStart === buffer.buffer.length) {
     const cursor = document.createElement('span')
     cursor.className = 'cursor'
     cursor.textContent = '|'
     editor.appendChild(cursor)
   }
 }
+
 
 editor.addEventListener('keydown', e => {
   if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {

@@ -1,0 +1,1166 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Glossed Text Editor</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            margin: 20px;
+            background: #f5f5f5;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 30px;
+        }
+
+        #editor {
+            background: #2a2a2a;
+            color: #e0e0e0;
+            border: 2px solid #555;
+            padding: 20px;
+            border-radius: 8px;
+            min-height: 200px;
+            cursor: text;
+            outline: none;
+            font-size: 16px;
+            line-height: 1.6;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-start;
+            gap: 8px;
+        }
+
+        .word-unit {
+            display: flex;
+            flex-direction: column;
+            border: 1px solid #555;
+            border-radius: 4px;
+            background: #333;
+            padding: 8px;
+            min-width: 60px;
+            text-align: center;
+            position: relative;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .word-unit:hover {
+            border-color: #777;
+            background: #3a3a3a;
+        }
+
+        .word-unit.active {
+            border-color: #4CAF50;
+            box-shadow: 0 0 8px rgba(76, 175, 80, 0.3);
+        }
+
+        .word-unit.editing {
+            border-color: #2196F3;
+            box-shadow: 0 0 8px rgba(33, 150, 243, 0.3);
+        }
+
+        .surface-form {
+            color: #4CAF50;
+            font-weight: bold;
+            margin-bottom: 4px;
+            min-height: 20px;
+        }
+
+        .gloss {
+            color: #FFC107;
+            font-size: 0.9em;
+            font-style: italic;
+            min-height: 18px;
+        }
+
+        .morphemes {
+            color: #81C784;
+            font-size: 0.75em;
+            margin-top: 4px;
+            border-top: 1px solid #555;
+            padding-top: 4px;
+            line-height: 1.2;
+        }
+
+        .pos-tag {
+            color: #FF9800;
+            font-size: 0.7em;
+            font-weight: bold;
+            margin-top: 2px;
+        }
+
+        .cursor {
+            width: 3px;
+            height: 60px;
+            background: #FF5722;
+            animation: blink 1s step-start infinite;
+            flex-shrink: 0;
+        }
+
+        @keyframes blink {
+            50% {
+                opacity: 0.3;
+            }
+        }
+
+        .current-word {
+            border: 1px dashed #2196F3;
+            border-radius: 4px;
+            background: #1a1a2e;
+            padding: 8px;
+            min-width: 60px;
+            text-align: center;
+            color: #2196F3;
+            font-style: italic;
+        }
+
+        dialog {
+            background: #2a2a2a;
+            border: 2px solid #4CAF50;
+            border-radius: 8px;
+            padding: 20px;
+            min-width: 400px;
+            color: #e0e0e0;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+
+        dialog::backdrop {
+            background: rgba(0, 0, 0, 0.7);
+        }
+
+        dialog h3 {
+            margin-top: 0;
+            color: #4CAF50;
+        }
+
+        dialog input, dialog textarea {
+            width: 100%;
+            padding: 8px;
+            margin: 8px 0;
+            background: #333;
+            border: 1px solid #555;
+            border-radius: 4px;
+            color: #e0e0e0;
+            font-family: monospace;
+            box-sizing: border-box;
+        }
+
+        dialog input:focus, dialog textarea:focus {
+            border-color: #4CAF50;
+            outline: none;
+        }
+
+        dialog label {
+            display: block;
+            margin-top: 12px;
+            color: #4CAF50;
+            font-weight: bold;
+            font-size: 0.9em;
+        }
+
+        dialog button {
+            background: #4CAF50;
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            border-radius: 4px;
+            margin: 10px 5px 0 0;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        dialog button:hover {
+            background: #45a049;
+        }
+
+        dialog button.cancel {
+            background: #666;
+        }
+
+        dialog button.cancel:hover {
+            background: #555;
+        }
+
+        .controls {
+            margin-bottom: 20px;
+            padding: 15px;
+            background: white;
+            border-radius: 8px;
+            border: 1px solid #ddd;
+        }
+
+        .controls button {
+            background: #2196F3;
+            color: white;
+            border: none;
+            padding: 8px 12px;
+            border-radius: 4px;
+            margin-right: 10px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .controls button:hover {
+            background: #1976D2;
+        }
+
+        .help {
+            margin-top: 20px;
+            padding: 15px;
+            background: #e3f2fd;
+            border-radius: 8px;
+            border-left: 4px solid #2196F3;
+        }
+
+        .help ul {
+            margin: 10px 0 0 0;
+        }
+
+        .help li {
+            margin-bottom: 5px;
+        }
+
+        .autocomplete-suggestions {
+            position: absolute;
+            background: #333;
+            border: 1px solid #555;
+            border-radius: 4px;
+            max-height: 200px;
+            overflow-y: auto;
+            z-index: 1000;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+        }
+
+        .autocomplete-item {
+            padding: 8px 12px;
+            cursor: pointer;
+            border-bottom: 1px solid #444;
+            color: #e0e0e0;
+        }
+
+        .autocomplete-item:hover {
+            background: #444;
+        }
+
+        .autocomplete-item.selected {
+            background: #4CAF50;
+        }
+
+        .autocomplete-item:last-child {
+            border-bottom: none;
+        }
+
+        .surface-text {
+            color: #4CAF50;
+            font-weight: bold;
+        }
+
+        .gloss-text {
+            color: #FFC107;
+            font-size: 0.9em;
+            margin-left: 8px;
+        }
+
+        .status-bar {
+            margin-top: 10px;
+            padding: 8px 12px;
+            background: #333;
+            color: #ccc;
+            border-radius: 4px;
+            font-size: 0.85em;
+            font-family: monospace;
+        }
+
+        .lexicon-stats {
+            margin-top: 10px;
+            padding: 8px 12px;
+            background: #e8f5e8;
+            color: #2e7d32;
+            border-radius: 4px;
+            font-size: 0.85em;
+            font-family: monospace;
+        }
+    </style>
+</head>
+<body>
+    <h1>Glossed Text Editor</h1>
+    
+    <div class="controls">
+        <button onclick="editor.loadSampleText()">Load Sample Text</button>
+        <button onclick="editor.exportData()">Export Data</button>
+        <button onclick="editor.clearEditor()">Clear</button>
+        <button onclick="editor.importText()">Import Plain Text</button>
+    </div>
+
+    <div id="editor" tabindex="0"></div>
+
+    <dialog id="editDialog">
+        <h3 id="dialogTitle">Edit Word</h3>
+        <form method="dialog">
+            <label>Surface Form:</label>
+            <input type="text" id="surface">
+            
+            <label>Gloss:</label>
+            <input type="text" id="gloss" placeholder="e.g., house, walk-PAST">
+            
+            <label>Part of Speech:</label>
+            <input type="text" id="pos" placeholder="e.g., NOUN, VERB">
+            
+            <label>Morphemes (form:gloss pairs, space-separated):</label>
+            <input type="text" id="morphemes" placeholder="e.g., cas:house a:FEM">
+            
+            <label>Notes:</label>
+            <textarea id="notes" rows="3" placeholder="Additional notes about this word..."></textarea>
+            
+            <div>
+                <button type="button" onclick="editor.saveEdit()">Save</button>
+                <button type="button" class="cancel" onclick="editor.cancelEdit()">Cancel</button>
+                <button type="button" class="cancel" onclick="editor.deleteWord()" style="background: #d32f2f; margin-left: 20px;">Delete Word</button>
+            </div>
+        </form>
+    </dialog>
+
+    <div class="status-bar" id="status">
+        Words: 0 | Cursor: 0 | Press Enter to edit word, Space to finish current word
+    </div>
+
+    <div class="lexicon-stats" id="lexicon-stats">
+        Lexicon: 0 entries
+    </div>
+
+    <div class="help">
+        <strong>Usage:</strong>
+        <ul>
+            <li><strong>Type words:</strong> Get autocomplete suggestions from your lexicon as you type</li>
+            <li><strong>Arrow keys:</strong> Navigate between words (Up/Down in autocomplete)</li>
+            <li><strong>Tab/Enter:</strong> Accept autocomplete suggestion</li>
+            <li><strong>Enter:</strong> Edit the current/previous word's gloss and morphology</li>
+            <li><strong>Delete/Backspace:</strong> Remove words</li>
+            <li><strong>Space:</strong> Finish current word and move cursor</li>
+            <li><strong>Click:</strong> Position cursor after clicked word</li>
+        </ul>
+    </div>
+
+    <script type="module">
+        class Lexicon {
+            constructor() {
+                this.entries = new Map(); // surface form -> WordUnit template
+                this.variants = new Map(); // variant form -> canonical form
+            }
+
+            addWord(word) {
+                if (!word.surface || word.surface.trim() === '') return;
+                
+                const surface = word.surface.toLowerCase().trim();
+                
+                // Only add to lexicon if it has meaningful linguistic data
+                if (word.gloss || word.pos || word.morphemes.length > 0) {
+                    // Check if we already have this surface form
+                    if (!this.entries.has(surface)) {
+                        this.entries.set(surface, []);
+                    }
+                    
+                    const existingEntries = this.entries.get(surface);
+                    
+                    // Check if this exact entry already exists (same gloss and POS)
+                    const isDuplicate = existingEntries.some(entry => 
+                        entry.gloss === word.gloss && 
+                        entry.pos === word.pos
+                    );
+                    
+                    if (!isDuplicate) {
+                        // Create a template from this word
+                        const template = word.clone();
+                        existingEntries.push(template);
+                        
+                        // Also track morphological variants if present
+                        if (word.morphemes.length > 0) {
+                            const stemForm = word.morphemes[0]?.form?.toLowerCase();
+                            if (stemForm && stemForm !== surface) {
+                                this.variants.set(stemForm, surface);
+                            }
+                        }
+                    }
+                }
+            }
+
+            lookup(surface) {
+                const normalized = surface.toLowerCase().trim();
+                
+                // Direct lookup - return first entry if multiple exist
+                if (this.entries.has(normalized)) {
+                    const entries = this.entries.get(normalized);
+                    return entries[0]?.clone() || null;
+                }
+                
+                // Variant lookup
+                if (this.variants.has(normalized)) {
+                    const canonical = this.variants.get(normalized);
+                    if (this.entries.has(canonical)) {
+                        const entries = this.entries.get(canonical);
+                        return entries[0]?.clone() || null;
+                    }
+                }
+                
+                return null;
+            }
+
+            getAllSenses(surface) {
+                const normalized = surface.toLowerCase().trim();
+                
+                // Direct lookup - return all entries
+                if (this.entries.has(normalized)) {
+                    return this.entries.get(normalized).map(entry => entry.clone());
+                }
+                
+                // Variant lookup
+                if (this.variants.has(normalized)) {
+                    const canonical = this.variants.get(normalized);
+                    if (this.entries.has(canonical)) {
+                        return this.entries.get(canonical).map(entry => entry.clone());
+                    }
+                }
+                
+                return [];
+            }
+
+            getSuggestions(prefix) {
+                const normalized = prefix.toLowerCase().trim();
+                if (normalized.length < 2) return [];
+                
+                const suggestions = [];
+                
+                // Find entries that start with the prefix
+                for (const [surface, entries] of this.entries) {
+                    if (surface.startsWith(normalized)) {
+                        // Add all senses for this surface form
+                        entries.forEach(entry => {
+                            suggestions.push(entry.clone());
+                        });
+                    }
+                }
+                
+                // Also check variants
+                for (const [variant, canonical] of this.variants) {
+                    if (variant.startsWith(normalized) && this.entries.has(canonical)) {
+                        const entries = this.entries.get(canonical);
+                        entries.forEach(entry => {
+                            const word = entry.clone();
+                            word.surface = variant; // Show the variant form
+                            suggestions.push(word);
+                        });
+                    }
+                }
+                
+                // Sort by relevance (exact matches first, then by length, then by frequency of use)
+                return suggestions
+                    .sort((a, b) => {
+                        const aExact = a.surface.toLowerCase() === normalized;
+                        const bExact = b.surface.toLowerCase() === normalized;
+                        if (aExact && !bExact) return -1;
+                        if (!aExact && bExact) return 1;
+                        return a.surface.length - b.surface.length;
+                    })
+                    .slice(0, 10); // Limit to 10 suggestions
+            }
+
+            updateFromText(words) {
+                // Update lexicon with all analyzed words
+                words.forEach(word => this.addWord(word));
+            }
+
+            getStats() {
+                let totalEntries = 0;
+                let glossedEntries = 0;
+                
+                for (const entries of this.entries.values()) {
+                    totalEntries += entries.length;
+                    glossedEntries += entries.filter(e => e.gloss).length;
+                }
+                
+                return {
+                    entries: totalEntries,
+                    variants: this.variants.size,
+                    glossed: glossedEntries,
+                    homonyms: Array.from(this.entries.values()).filter(entries => entries.length > 1).length
+                };
+            }
+
+            exportLexicon() {
+                const entries = {};
+                for (const [surface, entryList] of this.entries) {
+                    entries[surface] = entryList.map(word => ({
+                        surface: word.surface,
+                        gloss: word.gloss,
+                        pos: word.pos,
+                        morphemes: word.morphemes,
+                        notes: word.notes
+                    }));
+                }
+                
+                return {
+                    entries,
+                    variants: Object.fromEntries(this.variants),
+                    stats: this.getStats(),
+                    timestamp: new Date().toISOString()
+                };
+            }
+        }
+
+        class WordUnit {
+            constructor(surface = '') {
+                this.surface = surface;
+                this.gloss = '';
+                this.morphemes = []; // Array of { form: string, gloss: string }
+                this.pos = '';
+                this.notes = '';
+            }
+
+            toString() {
+                return this.surface;
+            }
+
+            isEmpty() {
+                return this.surface.length === 0;
+            }
+
+            clone() {
+                const clone = new WordUnit(this.surface);
+                clone.gloss = this.gloss;
+                clone.morphemes = this.morphemes.map(m => ({ ...m }));
+                clone.pos = this.pos;
+                clone.notes = this.notes;
+                return clone;
+            }
+        }
+
+        class GlossedTextEditor {
+            constructor(editorElement) {
+                this.editor = editorElement;
+                this.dialog = document.getElementById('editDialog');
+                this.lexicon = new Lexicon();
+                this.words = [];
+                this.cursor = 0; // Position between words (0 = before first word)
+                this.currentWordBuffer = '';
+                this.editingWordIndex = null;
+                this.autocompleteDiv = null;
+                this.selectedSuggestion = -1;
+                
+                this.setupEventListeners();
+                this.render();
+                this.updateStatus();
+            }
+
+            setupEventListeners() {
+                this.editor.addEventListener('keydown', (e) => this.handleKeyDown(e));
+                this.editor.addEventListener('click', (e) => this.handleClick(e));
+                
+                // Handle dialog events
+                this.dialog.addEventListener('close', () => {
+                    this.editingWordIndex = null;
+                    this.editor.focus();
+                });
+                
+                // Handle form submission
+                const form = this.dialog.querySelector('form');
+                form.addEventListener('submit', (e) => {
+                    e.preventDefault();
+                    this.saveEdit();
+                });
+                
+                this.dialog.addEventListener('keydown', (e) => {
+                    if (e.key === 'Escape') {
+                        this.cancelEdit();
+                    } else if (e.key === 'Enter') {
+                        // Don't submit on Enter in textarea (allow line breaks)
+                        if (e.target.tagName !== 'TEXTAREA') {
+                            e.preventDefault();
+                            this.saveEdit();
+                        }
+                    }
+                });
+            }
+
+            handleKeyDown(e) {
+                if (this.dialog.open) return; // Don't handle keys while dialog is open
+
+                e.preventDefault();
+                
+                if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
+                    if (e.key === ' ') {
+                        this.finishCurrentWord();
+                        this.hideAutocomplete();
+                    } else {
+                        this.currentWordBuffer += e.key;
+                        this.showAutocomplete();
+                    }
+                } else if (e.key === 'Backspace') {
+                    if (this.currentWordBuffer.length > 0) {
+                        this.currentWordBuffer = this.currentWordBuffer.slice(0, -1);
+                        if (this.currentWordBuffer.length > 0) {
+                            this.showAutocomplete();
+                        } else {
+                            this.hideAutocomplete();
+                        }
+                    } else if (this.cursor > 0) {
+                        this.words.splice(this.cursor - 1, 1);
+                        this.cursor--;
+                        this.updateLexicon();
+                    }
+                } else if (e.key === 'Delete') {
+                    if (this.currentWordBuffer.length === 0 && this.cursor < this.words.length) {
+                        this.words.splice(this.cursor, 1);
+                        this.updateLexicon();
+                    }
+                } else if (e.key === 'ArrowLeft') {
+                    this.finishCurrentWord();
+                    this.hideAutocomplete();
+                    if (this.cursor > 0) {
+                        this.cursor--;
+                    }
+                } else if (e.key === 'ArrowRight') {
+                    this.finishCurrentWord();
+                    this.hideAutocomplete();
+                    if (this.cursor < this.words.length) {
+                        this.cursor++;
+                    }
+                } else if (e.key === 'ArrowUp') {
+                    if (this.autocompleteDiv && this.autocompleteDiv.style.display !== 'none') {
+                        this.selectedSuggestion = Math.max(-1, this.selectedSuggestion - 1);
+                        this.updateAutocompleteSelection();
+                    }
+                } else if (e.key === 'ArrowDown') {
+                    if (this.autocompleteDiv && this.autocompleteDiv.style.display !== 'none') {
+                        const suggestions = this.lexicon.getSuggestions(this.currentWordBuffer);
+                        this.selectedSuggestion = Math.min(suggestions.length - 1, this.selectedSuggestion + 1);
+                        this.updateAutocompleteSelection();
+                    }
+                } else if (e.key === 'Tab') {
+                    if (this.autocompleteDiv && this.autocompleteDiv.style.display !== 'none' && this.selectedSuggestion >= 0) {
+                        this.acceptSuggestion(this.selectedSuggestion);
+                    }
+                } else if (e.key === 'Enter') {
+                    if (this.autocompleteDiv && this.autocompleteDiv.style.display !== 'none' && this.selectedSuggestion >= 0) {
+                        this.acceptSuggestion(this.selectedSuggestion);
+                    } else {
+                        this.editCurrentWord();
+                    }
+                } else if (e.key === 'Home') {
+                    this.finishCurrentWord();
+                    this.hideAutocomplete();
+                    this.cursor = 0;
+                } else if (e.key === 'End') {
+                    this.finishCurrentWord();
+                    this.hideAutocomplete();
+                    this.cursor = this.words.length;
+                }
+                
+                this.render();
+                this.updateStatus();
+            }
+
+            handleClick(e) {
+                const wordElement = e.target.closest('.word-unit');
+                if (wordElement) {
+                    const position = parseInt(wordElement.dataset.position);
+                    this.finishCurrentWord();
+                    this.cursor = position + 1;
+                    this.render();
+                    this.updateStatus();
+                } else {
+                    // Click in empty space - position cursor at end
+                    this.finishCurrentWord();
+                    this.cursor = this.words.length;
+                    this.render();
+                    this.updateStatus();
+                }
+            }
+
+            finishCurrentWord() {
+                if (this.currentWordBuffer.trim().length > 0) {
+                    const surface = this.currentWordBuffer.trim();
+                    
+                    // Look up in lexicon for autocomplete
+                    const lexiconEntry = this.lexicon.lookup(surface);
+                    let word;
+                    
+                    if (lexiconEntry) {
+                        // Use lexicon data but keep the actual surface form typed
+                        word = lexiconEntry;
+                        word.surface = surface;
+                    } else {
+                        // Create new word
+                        word = new WordUnit(surface);
+                    }
+                    
+                    this.words.splice(this.cursor, 0, word);
+                    this.cursor++;
+                    this.currentWordBuffer = '';
+                    this.updateLexicon();
+                }
+            }
+
+            editCurrentWord() {
+                this.finishCurrentWord();
+                
+                let wordToEdit, editIndex;
+                if (this.cursor > 0) {
+                    // Edit the word before the cursor
+                    editIndex = this.cursor - 1;
+                    wordToEdit = this.words[editIndex];
+                } else if (this.words.length > 0 && this.cursor === 0) {
+                    // Edit first word if cursor is at beginning
+                    editIndex = 0;
+                    wordToEdit = this.words[0];
+                } else {
+                    return; // No word to edit
+                }
+
+                this.showEditPanel(wordToEdit, editIndex);
+            }
+
+            showEditPanel(word, index) {
+                this.editingWordIndex = index;
+                
+                // Check if word exists in lexicon and auto-complete if empty
+                if (!word.gloss && !word.pos && word.morphemes.length === 0) {
+                    const allSenses = this.lexicon.getAllSenses(word.surface);
+                    if (allSenses.length === 1) {
+                        // Only one sense - auto-complete
+                        const lexiconEntry = allSenses[0];
+                        word.gloss = lexiconEntry.gloss;
+                        word.pos = lexiconEntry.pos;
+                        word.morphemes = lexiconEntry.morphemes.map(m => ({ ...m }));
+                        word.notes = lexiconEntry.notes;
+                    } else if (allSenses.length > 1) {
+                        // Multiple senses - let user choose
+                        this.showSenseSelection(word, index, allSenses);
+                        return;
+                    }
+                }
+                
+                // Populate dialog fields
+                document.getElementById('dialogTitle').textContent = `Edit Word: "${word.surface}"`;
+                document.getElementById('surface').value = word.surface;
+                document.getElementById('gloss').value = word.gloss;
+                document.getElementById('pos').value = word.pos;
+                document.getElementById('morphemes').value = word.morphemes.map(m => `${m.form}:${m.gloss}`).join(' ');
+                document.getElementById('notes').value = word.notes;
+                
+                // Show dialog and focus first input
+                this.dialog.showModal();
+                document.getElementById('surface').focus();
+                document.getElementById('surface').select();
+            }
+
+            showSenseSelection(word, index, senses) {
+                this.editingWordIndex = index;
+                
+                const senseDialog = document.createElement('dialog');
+                senseDialog.style.cssText = `
+                    background: #2a2a2a;
+                    border: 2px solid #FF9800;
+                    border-radius: 8px;
+                    padding: 20px;
+                    min-width: 400px;
+                    color: #e0e0e0;
+                    box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+                `;
+                
+                senseDialog.innerHTML = `
+                    <h3 style="color: #FF9800; margin-top: 0;">Choose sense for "${word.surface}":</h3>
+                    <div id="senseOptions" style="margin: 15px 0;">
+                        ${senses.map((sense, i) => `
+                            <div style="
+                                padding: 12px;
+                                margin: 8px 0;
+                                border: 1px solid #555;
+                                border-radius: 4px;
+                                cursor: pointer;
+                                background: #333;
+                                transition: background 0.2s;
+                            " 
+                            onmouseover="this.style.background='#444'"
+                            onmouseout="this.style.background='#333'"
+                            onclick="editor.selectSense(${i})">
+                                <strong style="color: #4CAF50;">${sense.gloss || '—'}</strong>
+                                <span style="color: #FF9800; margin-left: 10px;">(${sense.pos || 'unknown'})</span>
+                                ${sense.morphemes.length > 0 ? 
+                                    `<div style="color: #81C784; font-size: 0.85em; margin-top: 4px;">
+                                        ${sense.morphemes.map(m => m.form).join('-')} | ${sense.morphemes.map(m => m.gloss).join('-')}
+                                    </div>` : ''
+                                }
+                            </div>
+                        `).join('')}
+                    </div>
+                    <div style="margin-top: 20px;">
+                        <button onclick="editor.selectSense(-1)" style="
+                            background: #666;
+                            color: white;
+                            border: none;
+                            padding: 10px 15px;
+                            border-radius: 4px;
+                            cursor: pointer;
+                            margin-right: 10px;
+                        ">Create New Sense</button>
+                        <button onclick="editor.cancelSenseSelection()" style="
+                            background: #666;
+                            color: white;
+                            border: none;
+                            padding: 10px 15px;
+                            border-radius: 4px;
+                            cursor: pointer;
+                        ">Cancel</button>
+                    </div>
+                `;
+                
+                document.body.appendChild(senseDialog);
+                this.senseDialog = senseDialog;
+                this.availableSenses = senses;
+                senseDialog.showModal();
+            }
+
+            selectSense(senseIndex) {
+                const word = this.words[this.editingWordIndex];
+                
+                if (senseIndex >= 0 && senseIndex < this.availableSenses.length) {
+                    // Apply selected sense
+                    const selectedSense = this.availableSenses[senseIndex];
+                    word.gloss = selectedSense.gloss;
+                    word.pos = selectedSense.pos;
+                    word.morphemes = selectedSense.morphemes.map(m => ({ ...m }));
+                    word.notes = selectedSense.notes;
+                }
+                // If senseIndex is -1, keep word empty to create new sense
+                
+                this.cancelSenseSelection();
+                
+                // Now show the regular edit dialog
+                this.showEditPanel(word, this.editingWordIndex);
+                this.render();
+            }
+
+            cancelSenseSelection() {
+                if (this.senseDialog) {
+                    document.body.removeChild(this.senseDialog);
+                    this.senseDialog = null;
+                    this.availableSenses = null;
+                    this.editingWordIndex = null;
+                    this.editor.focus();
+                }
+            }
+
+            saveEdit() {
+                if (this.editingWordIndex === null) return;
+
+                const word = this.words[this.editingWordIndex];
+                word.surface = document.getElementById('surface').value;
+                word.gloss = document.getElementById('gloss').value;
+                word.pos = document.getElementById('pos').value;
+                
+                // Parse morphemes in form:gloss format
+                const morphemeInput = document.getElementById('morphemes').value;
+                word.morphemes = morphemeInput.split(/\s+/)
+                    .filter(m => m.trim())
+                    .map(m => {
+                        const [form, gloss] = m.split(':');
+                        return { 
+                            form: form || m, 
+                            gloss: gloss || '' 
+                        };
+                    });
+                
+                word.notes = document.getElementById('notes').value;
+
+                // Update lexicon with the edited word
+                this.lexicon.addWord(word);
+
+                this.dialog.close();
+                this.render();
+                this.updateStatus();
+            }
+
+            deleteWord() {
+                if (this.editingWordIndex !== null) {
+                    this.words.splice(this.editingWordIndex, 1);
+                    if (this.cursor > this.editingWordIndex) {
+                        this.cursor--;
+                    }
+                    this.updateLexicon();
+                }
+                this.dialog.close();
+                this.render();
+                this.updateStatus();
+            }
+
+            cancelEdit() {
+                this.dialog.close();
+            }
+
+            render() {
+                this.editor.innerHTML = '';
+
+                // Render words before cursor
+                for (let i = 0; i < this.cursor; i++) {
+                    if (this.words[i]) {
+                        this.renderWord(this.words[i], i);
+                    }
+                }
+
+                // Render current word being typed
+                if (this.currentWordBuffer.length > 0) {
+                    const currentWordEl = document.createElement('div');
+                    currentWordEl.className = 'current-word';
+                    currentWordEl.textContent = this.currentWordBuffer;
+                    this.editor.appendChild(currentWordEl);
+                }
+
+                // Render cursor
+                const cursor = document.createElement('div');
+                cursor.className = 'cursor';
+                this.editor.appendChild(cursor);
+
+                // Render words after cursor
+                for (let i = this.cursor; i < this.words.length; i++) {
+                    this.renderWord(this.words[i], i);
+                }
+            }
+
+            renderWord(word, position) {
+                const wordEl = document.createElement('div');
+                wordEl.className = 'word-unit';
+                wordEl.dataset.position = position;
+
+                const surfaceEl = document.createElement('div');
+                surfaceEl.className = 'surface-form';
+                surfaceEl.textContent = word.surface || '?';
+
+                const glossEl = document.createElement('div');
+                glossEl.className = 'gloss';
+                glossEl.textContent = word.gloss || '—';
+
+                wordEl.appendChild(surfaceEl);
+                wordEl.appendChild(glossEl);
+
+                if (word.pos) {
+                    const posEl = document.createElement('div');
+                    posEl.className = 'pos-tag';
+                    posEl.textContent = word.pos;
+                    wordEl.appendChild(posEl);
+                }
+
+                if (word.morphemes.length > 0) {
+                    const morphEl = document.createElement('div');
+                    morphEl.className = 'morphemes';
+                    const forms = word.morphemes.map(m => m.form).join('-');
+                    const glosses = word.morphemes.map(m => m.gloss).join('-');
+                    morphEl.innerHTML = `${forms}<br>${glosses}`;
+                    wordEl.appendChild(morphEl);
+                }
+
+                this.editor.appendChild(wordEl);
+                return wordEl;
+            }
+
+            updateStatus() {
+                const status = document.getElementById('status');
+                const lexiconStats = document.getElementById('lexicon-stats');
+                const wordCount = this.words.length + (this.currentWordBuffer.trim() ? 1 : 0);
+                const glossedCount = this.words.filter(w => w.gloss).length;
+                status.textContent = `Words: ${wordCount} | Glossed: ${glossedCount} | Cursor: ${this.cursor}`;
+                
+                const stats = this.lexicon.getStats();
+                lexiconStats.textContent = `Lexicon: ${stats.entries} entries (${stats.glossed} glossed, ${stats.variants} variants, ${stats.homonyms} homonyms)`;
+            }
+
+            showAutocomplete() {
+                if (this.currentWordBuffer.length < 2) {
+                    this.hideAutocomplete();
+                    return;
+                }
+
+                const suggestions = this.lexicon.getSuggestions(this.currentWordBuffer);
+                if (suggestions.length === 0) {
+                    this.hideAutocomplete();
+                    return;
+                }
+
+                if (!this.autocompleteDiv) {
+                    this.autocompleteDiv = document.createElement('div');
+                    this.autocompleteDiv.className = 'autocomplete-suggestions';
+                    document.body.appendChild(this.autocompleteDiv);
+                }
+
+                // Position the autocomplete near the current word
+                const currentWordEl = this.editor.querySelector('.current-word');
+                if (currentWordEl) {
+                    const rect = currentWordEl.getBoundingClientRect();
+                    this.autocompleteDiv.style.left = rect.left + 'px';
+                    this.autocompleteDiv.style.top = (rect.bottom + 5) + 'px';
+                }
+
+                this.autocompleteDiv.innerHTML = '';
+                suggestions.forEach((word, index) => {
+                    const item = document.createElement('div');
+                    item.className = 'autocomplete-item';
+                    item.innerHTML = `
+                        <span class="surface-text">${word.surface}</span>
+                        <span class="gloss-text">${word.gloss || '—'}</span>
+                        ${word.pos ? ` <small>(${word.pos})</small>` : ''}
+                    `;
+                    item.addEventListener('click', () => this.acceptSuggestion(index));
+                    this.autocompleteDiv.appendChild(item);
+                });
+
+                this.autocompleteDiv.style.display = 'block';
+                this.selectedSuggestion = -1;
+            }
+
+            hideAutocomplete() {
+                if (this.autocompleteDiv) {
+                    this.autocompleteDiv.style.display = 'none';
+                }
+                this.selectedSuggestion = -1;
+            }
+
+            updateAutocompleteSelection() {
+                if (!this.autocompleteDiv) return;
+
+                const items = this.autocompleteDiv.querySelectorAll('.autocomplete-item');
+                items.forEach((item, index) => {
+                    item.classList.toggle('selected', index === this.selectedSuggestion);
+                });
+            }
+
+            acceptSuggestion(index) {
+                const suggestions = this.lexicon.getSuggestions(this.currentWordBuffer);
+                if (index >= 0 && index < suggestions.length) {
+                    const selectedWord = suggestions[index];
+                    this.currentWordBuffer = selectedWord.surface;
+                    this.finishCurrentWord();
+                    this.hideAutocomplete();
+                    this.render();
+                    this.updateStatus();
+                }
+            }
+
+            updateLexicon() {
+                this.lexicon.updateFromText(this.words);
+            }
+
+            exportData() {
+                this.finishCurrentWord();
+                const textData = {
+                    words: this.words.map(w => ({
+                        surface: w.surface,
+                        gloss: w.gloss,
+                        pos: w.pos,
+                        morphemes: w.morphemes,
+                        notes: w.notes
+                    })),
+                    timestamp: new Date().toISOString(),
+                    wordCount: this.words.length,
+                    glossedCount: this.words.filter(w => w.gloss).length
+                };
+
+                const lexiconData = this.lexicon.exportLexicon();
+
+                const exportData = {
+                    text: textData,
+                    lexicon: lexiconData,
+                    exportInfo: {
+                        version: "1.0",
+                        timestamp: new Date().toISOString(),
+                        totalWords: textData.wordCount,
+                        lexiconEntries: lexiconData.stats.entries
+                    }
+                };
+                
+                console.log('Exported data:', JSON.stringify(exportData, null, 2));
+                
+                // Also download as file
+                const blob = new Blob([JSON.stringify(exportData, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `glossed-text-complete-${new Date().toISOString().slice(0, 10)}.json`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+            }
+
+            loadSampleText() {
+                this.words = [];
+                this.cursor = 0;
+                this.currentWordBuffer = '';
+
+                const sampleWords = [
+                    { surface: 'se', gloss: 'REFL', pos: 'PRON', morphemes: [{ form: 'se', gloss: 'REFL' }] },
+                    { surface: 'casa', gloss: 'marries', pos: 'VERB', morphemes: [{ form: 'cas', gloss: 'marry' }, { form: 'a', gloss: '3SG' }] },
+                    { surface: 'en', gloss: 'in', pos: 'PREP', morphemes: [{ form: 'en', gloss: 'in' }] },
+                    { surface: 'la', gloss: 'the', pos: 'DET', morphemes: [{ form: 'la', gloss: 'DEF.FEM.SG' }] },
+                    { surface: 'casa', gloss: 'house', pos: 'NOUN', morphemes: [{ form: 'cas', gloss: 'house' }, { form: 'a', gloss: 'FEM' }] }
+                ];
+
+                sampleWords.forEach(wordData => {
+                    const word = new WordUnit(wordData.surface);
+                    Object.assign(word, wordData);
+                    this.words.push(word);
+                });
+
+                // Update lexicon with sample data
+                this.updateLexicon();
+
+                this.cursor = this.words.length;
+                this.render();
+                this.updateStatus();
+            }
+
+            importText() {
+                const text = prompt('Paste plain text to import (words will be automatically segmented):');
+                if (!text) return;
+
+                this.words = [];
+                this.cursor = 0;
+                this.currentWordBuffer = '';
+
+                const words = text.trim().split(/\s+/);
+                words.forEach(wordText => {
+                    if (wordText.trim()) {
+                        this.words.push(new WordUnit(wordText.trim()));
+                    }
+                });
+
+                this.cursor = this.words.length;
+                this.render();
+                this.updateStatus();
+            }
+
+            clearEditor() {
+                if (confirm('Clear all text? This cannot be undone.')) {
+                    this.words = [];
+                    this.cursor = 0;
+                    this.currentWordBuffer = '';
+                    this.lexicon = new Lexicon(); // Reset lexicon too
+                    this.hideAutocomplete();
+                    this.render();
+                    this.updateStatus();
+                }
+            }
+        }
+
+        // Initialize editor
+        const editorElement = document.getElementById('editor');
+        const editor = new GlossedTextEditor(editorElement);
+        
+        // Make editor available globally
+        window.editor = editor;
+
+        // Focus editor
+        editorElement.focus();
+    </script>
+</body>
+</html>

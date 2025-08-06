@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Glossed Text Editor</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            margin: 20px;
+            background: #f5f5f5;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 30px;
+        }
+
+        #editor {
+            background: #2a2a2a;
+            color: #e0e0e0;
+            border: 2px solid #555;
+            padding: 20px;
+            border-radius: 8px;
+            min-height: 200px;
+            cursor: text;
+            outline: none;
+            font-size: 16px;
+            line-height: 1.6;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-start;
+            gap: 8px;
+        }
+
+        .word-unit {
+            display: flex;
+            flex-direction: column;
+            border: 1px solid #555;
+            border-radius: 4px;
+            background: #333;
+            padding: 8px;
+            min-width: 60px;
+            text-align: center;
+            position: relative;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .word-unit:hover {
+            border-color: #777;
+            background: #3a3a3a;
+        }
+
+        .word-unit.active {
+            border-color: #4CAF50;
+            box-shadow: 0 0 8px rgba(76, 175, 80, 0.3);
+        }
+
+        .word-unit.editing {
+            border-color: #2196F3;
+            box-shadow: 0 0 8px rgba(33, 150, 243, 0.3);
+        }
+
+        .surface-form {
+            color: #4CAF50;
+            font-weight: bold;
+            margin-bottom: 4px;
+            min-height: 20px;
+        }
+
+        .gloss {
+            color: #FFC107;
+            font-size: 0.9em;
+            font-style: italic;
+            min-height: 18px;
+        }
+
+        .morphemes {
+            color: #81C784;
+            font-size: 0.75em;
+            margin-top: 4px;
+            border-top: 1px solid #555;
+            padding-top: 4px;
+            line-height: 1.2;
+        }
+
+        .pos-tag {
+            color: #FF9800;
+            font-size: 0.7em;
+            font-weight: bold;
+            margin-top: 2px;
+        }
+
+        .cursor {
+            width: 3px;
+            height: 60px;
+            background: #FF5722;
+            animation: blink 1s step-start infinite;
+            flex-shrink: 0;
+        }
+
+        @keyframes blink {
+            50% {
+                opacity: 0.3;
+            }
+        }
+
+        .current-word {
+            border: 1px dashed #2196F3;
+            border-radius: 4px;
+            background: #1a1a2e;
+            padding: 8px;
+            min-width: 60px;
+            text-align: center;
+            color: #2196F3;
+            font-style: italic;
+        }
+
+        dialog {
+            background: #2a2a2a;
+            border: 2px solid #4CAF50;
+            border-radius: 8px;
+            padding: 20px;
+            min-width: 400px;
+            color: #e0e0e0;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+        }
+
+        dialog::backdrop {
+            background: rgba(0, 0, 0, 0.7);
+        }
+
+        dialog h3 {
+            margin-top: 0;
+            color: #4CAF50;
+        }
+
+        dialog input, dialog textarea {
+            width: 100%;
+            padding: 8px;
+            margin: 8px 0;
+            background: #333;
+            border: 1px solid #555;
+            border-radius: 4px;
+            color: #e0e0e0;
+            font-family: monospace;
+            box-sizing: border-box;
+        }
+
+        dialog input:focus, dialog textarea:focus {
+            border-color: #4CAF50;
+            outline: none;
+        }
+
+        dialog label {
+            display: block;
+            margin-top: 12px;
+            color: #4CAF50;
+            font-weight: bold;
+            font-size: 0.9em;
+        }
+
+        dialog button {
+            background: #4CAF50;
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            border-radius: 4px;
+            margin: 10px 5px 0 0;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        dialog button:hover {
+            background: #45a049;
+        }
+
+        dialog button.cancel {
+            background: #666;
+        }
+
+        dialog button.cancel:hover {
+            background: #555;
+        }
+
+        .controls {
+            margin-bottom: 20px;
+            padding: 15px;
+            background: white;
+            border-radius: 8px;
+            border: 1px solid #ddd;
+        }
+
+        .controls button {
+            background: #2196F3;
+            color: white;
+            border: none;
+            padding: 8px 12px;
+            border-radius: 4px;
+            margin-right: 10px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .controls button:hover {
+            background: #1976D2;
+        }
+
+        .help {
+            margin-top: 20px;
+            padding: 15px;
+            background: #e3f2fd;
+            border-radius: 8px;
+            border-left: 4px solid #2196F3;
+        }
+
+        .help ul {
+            margin: 10px 0 0 0;
+        }
+
+        .help li {
+            margin-bottom: 5px;
+        }
+
+        .autocomplete-suggestions {
+            position: absolute;
+            background: #333;
+            border: 1px solid #555;
+            border-radius: 4px;
+            max-height: 200px;
+            overflow-y: auto;
+            z-index: 1000;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+        }
+
+        .autocomplete-item {
+            padding: 8px 12px;
+            cursor: pointer;
+            border-bottom: 1px solid #444;
+            color: #e0e0e0;
+        }
+
+        .autocomplete-item:hover {
+            background: #444;
+        }
+
+        .autocomplete-item.selected {
+            background: #4CAF50;
+        }
+
+        .autocomplete-item:last-child {
+            border-bottom: none;
+        }
+
+        .surface-text {
+            color: #4CAF50;
+            font-weight: bold;
+        }
+
+        .gloss-text {
+            color: #FFC107;
+            font-size: 0.9em;
+            margin-left: 8px;
+        }
+
+        .status-bar {
+            margin-top: 10px;
+            padding: 8px 12px;
+            background: #333;
+            color: #ccc;
+            border-radius: 4px;
+            font-size: 0.85em;
+            font-family: monospace;
+        }
+
+        .lexicon-stats {
+            margin-top: 10px;
+            padding: 8px 12px;
+            background: #e8f5e8;
+            color: #2e7d32;
+            border-radius: 4px;
+            font-size: 0.85em;
+            font-family: monospace;
+        }
+    </style>
+</head>
+<body>
+    <h1>Glossed Text Editor</h1>
+    
+    <div class="controls">
+        <button onclick="editor.loadSampleText()">Load Sample Text</button>
+        <button onclick="editor.exportData()">Export Data</button>
+        <button onclick="editor.clearEditor()">Clear</button>
+        <button onclick="editor.importText()">Import Plain Text</button>
+    </div>
+
+    <div id="editor" tabindex="0"></div>
+
+    <dialog id="editDialog">
+        <h3 id="dialogTitle">Edit Word</h3>
+        <form method="dialog">
+            <label>Surface Form:</label>
+            <input type="text" id="surface">
+            
+            <label>Gloss:</label>
+            <input type="text" id="gloss" placeholder="e.g., house, walk-PAST">
+            
+            <label>Part of Speech:</label>
+            <input type="text" id="pos" placeholder="e.g., NOUN, VERB">
+            
+            <label>Morphemes (form:gloss pairs, space-separated):</label>
+            <input type="text" id="morphemes" placeholder="e.g., cas:house a:FEM">
+            
+            <label>Notes:</label>
+            <textarea id="notes" rows="3" placeholder="Additional notes about this word..."></textarea>
+            
+            <div>
+                <button type="button" onclick="editor.saveEdit()">Save</button>
+                <button type="button" class="cancel" onclick="editor.cancelEdit()">Cancel</button>
+                <button type="button" class="cancel" onclick="editor.deleteWord()" style="background: #d32f2f; margin-left: 20px;">Delete Word</button>
+            </div>
+        </form>
+    </dialog>
+
+    <div class="status-bar" id="status">
+        Words: 0 | Cursor: 0 | Press Enter to edit word, Space to finish current word
+    </div>
+
+    <div class="lexicon-stats" id="lexicon-stats">
+        Lexicon: 0 entries
+    </div>
+
+    <div class="help">
+        <strong>Usage:</strong>
+        <ul>
+            <li><strong>Type words:</strong> Just type normally - words are automatically segmented</li>
+            <li><strong>Arrow keys:</strong> Navigate between words</li>
+            <li><strong>Enter:</strong> Edit the current/previous word's gloss and morphology</li>
+            <li><strong>Delete/Backspace:</strong> Remove words</li>
+            <li><strong>Space:</strong> Finish current word and move cursor</li>
+            <li><strong>Click:</strong> Position cursor after clicked word</li>
+        </ul>
+    </div>
+
+    <script type="module">
+        class WordUnit {
+            constructor(surface = '') {
+                this.surface = surface;
+                this.gloss = '';
+                this.morphemes = []; // Array of { form: string, gloss: string }
+                this.pos = '';
+                this.notes = '';
+            }
+
+            toString() {
+                return this.surface;
+            }
+
+            isEmpty() {
+                return this.surface.length === 0;
+            }
+
+            clone() {
+                const clone = new WordUnit(this.surface);
+                clone.gloss = this.gloss;
+                clone.morphemes = this.morphemes.map(m => ({ ...m }));
+                clone.pos = this.pos;
+                clone.notes = this.notes;
+                return clone;
+            }
+        }
+
+        class GlossedTextEditor {
+            constructor(editorElement) {
+                this.editor = editorElement;
+                this.dialog = document.getElementById('editDialog');
+                this.words = [];
+                this.cursor = 0; // Position between words (0 = before first word)
+                this.currentWordBuffer = '';
+                this.editingWordIndex = null;
+                
+                this.setupEventListeners();
+                this.render();
+                this.updateStatus();
+            }
+
+            setupEventListeners() {
+                this.editor.addEventListener('keydown', (e) => this.handleKeyDown(e));
+                this.editor.addEventListener('click', (e) => this.handleClick(e));
+                
+                // Handle dialog events
+                this.dialog.addEventListener('close', () => {
+                    this.editingWordIndex = null;
+                    this.editor.focus();
+                });
+                
+                // Handle form submission
+                const form = this.dialog.querySelector('form');
+                form.addEventListener('submit', (e) => {
+                    e.preventDefault();
+                    this.saveEdit();
+                });
+                
+                this.dialog.addEventListener('keydown', (e) => {
+                    if (e.key === 'Escape') {
+                        this.cancelEdit();
+                    } else if (e.key === 'Enter') {
+                        // Don't submit on Enter in textarea (allow line breaks)
+                        if (e.target.tagName !== 'TEXTAREA') {
+                            e.preventDefault();
+                            this.saveEdit();
+                        }
+                    }
+                });
+            }
+
+            handleKeyDown(e) {
+                if (this.dialog.open) return; // Don't handle keys while dialog is open
+
+                e.preventDefault();
+                
+                if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
+                    if (e.key === ' ') {
+                        this.finishCurrentWord();
+                    } else {
+                        this.currentWordBuffer += e.key;
+                    }
+                } else if (e.key === 'Backspace') {
+                    if (this.currentWordBuffer.length > 0) {
+                        this.currentWordBuffer = this.currentWordBuffer.slice(0, -1);
+                    } else if (this.cursor > 0) {
+                        this.words.splice(this.cursor - 1, 1);
+                        this.cursor--;
+                    }
+                } else if (e.key === 'Delete') {
+                    if (this.currentWordBuffer.length === 0 && this.cursor < this.words.length) {
+                        this.words.splice(this.cursor, 1);
+                    }
+                } else if (e.key === 'ArrowLeft') {
+                    this.finishCurrentWord();
+                    if (this.cursor > 0) {
+                        this.cursor--;
+                    }
+                } else if (e.key === 'ArrowRight') {
+                    this.finishCurrentWord();
+                    if (this.cursor < this.words.length) {
+                        this.cursor++;
+                    }
+                } else if (e.key === 'Enter') {
+                    this.editCurrentWord();
+                } else if (e.key === 'Home') {
+                    this.finishCurrentWord();
+                    this.cursor = 0;
+                } else if (e.key === 'End') {
+                    this.finishCurrentWord();
+                    this.cursor = this.words.length;
+                }
+                
+                this.render();
+                this.updateStatus();
+            }
+
+            handleClick(e) {
+                const wordElement = e.target.closest('.word-unit');
+                if (wordElement) {
+                    const position = parseInt(wordElement.dataset.position);
+                    this.finishCurrentWord();
+                    this.cursor = position + 1;
+                    this.render();
+                    this.updateStatus();
+                } else {
+                    // Click in empty space - position cursor at end
+                    this.finishCurrentWord();
+                    this.cursor = this.words.length;
+                    this.render();
+                    this.updateStatus();
+                }
+            }
+
+            finishCurrentWord() {
+                if (this.currentWordBuffer.trim().length > 0) {
+                    const word = new WordUnit(this.currentWordBuffer.trim());
+                    this.words.splice(this.cursor, 0, word);
+                    this.cursor++;
+                    this.currentWordBuffer = '';
+                }
+            }
+
+            editCurrentWord() {
+                this.finishCurrentWord();
+                
+                let wordToEdit, editIndex;
+                if (this.cursor > 0) {
+                    // Edit the word before the cursor
+                    editIndex = this.cursor - 1;
+                    wordToEdit = this.words[editIndex];
+                } else if (this.words.length > 0 && this.cursor === 0) {
+                    // Edit first word if cursor is at beginning
+                    editIndex = 0;
+                    wordToEdit = this.words[0];
+                } else {
+                    return; // No word to edit
+                }
+
+                this.showEditPanel(wordToEdit, editIndex);
+            }
+
+            showEditPanel(word, index) {
+                this.editingWordIndex = index;
+                
+                // Populate dialog fields
+                document.getElementById('dialogTitle').textContent = `Edit Word: "${word.surface}"`;
+                document.getElementById('surface').value = word.surface;
+                document.getElementById('gloss').value = word.gloss;
+                document.getElementById('pos').value = word.pos;
+                document.getElementById('morphemes').value = word.morphemes.map(m => `${m.form}:${m.gloss}`).join(' ');
+                document.getElementById('notes').value = word.notes;
+                
+                // Show dialog and focus first input
+                this.dialog.showModal();
+                document.getElementById('surface').focus();
+                document.getElementById('surface').select();
+            }
+
+            saveEdit() {
+                if (this.editingWordIndex === null) return;
+
+                const word = this.words[this.editingWordIndex];
+                word.surface = document.getElementById('surface').value;
+                word.gloss = document.getElementById('gloss').value;
+                word.pos = document.getElementById('pos').value;
+                
+                // Parse morphemes in form:gloss format
+                const morphemeInput = document.getElementById('morphemes').value;
+                word.morphemes = morphemeInput.split(/\s+/)
+                    .filter(m => m.trim())
+                    .map(m => {
+                        const [form, gloss] = m.split(':');
+                        return { 
+                            form: form || m, 
+                            gloss: gloss || '' 
+                        };
+                    });
+                
+                word.notes = document.getElementById('notes').value;
+
+                this.dialog.close();
+                this.render();
+                this.updateStatus();
+            }
+
+            deleteWord() {
+                if (this.editingWordIndex !== null) {
+                    this.words.splice(this.editingWordIndex, 1);
+                    if (this.cursor > this.editingWordIndex) {
+                        this.cursor--;
+                    }
+                }
+                this.dialog.close();
+                this.render();
+                this.updateStatus();
+            }
+
+            cancelEdit() {
+                this.dialog.close();
+            }
+
+            render() {
+                this.editor.innerHTML = '';
+
+                // Render words before cursor
+                for (let i = 0; i < this.cursor; i++) {
+                    if (this.words[i]) {
+                        this.renderWord(this.words[i], i);
+                    }
+                }
+
+                // Render current word being typed
+                if (this.currentWordBuffer.length > 0) {
+                    const currentWordEl = document.createElement('div');
+                    currentWordEl.className = 'current-word';
+                    currentWordEl.textContent = this.currentWordBuffer;
+                    this.editor.appendChild(currentWordEl);
+                }
+
+                // Render cursor
+                const cursor = document.createElement('div');
+                cursor.className = 'cursor';
+                this.editor.appendChild(cursor);
+
+                // Render words after cursor
+                for (let i = this.cursor; i < this.words.length; i++) {
+                    this.renderWord(this.words[i], i);
+                }
+            }
+
+            renderWord(word, position) {
+                const wordEl = document.createElement('div');
+                wordEl.className = 'word-unit';
+                wordEl.dataset.position = position;
+
+                const surfaceEl = document.createElement('div');
+                surfaceEl.className = 'surface-form';
+                surfaceEl.textContent = word.surface || '?';
+
+                const glossEl = document.createElement('div');
+                glossEl.className = 'gloss';
+                glossEl.textContent = word.gloss || '—';
+
+                wordEl.appendChild(surfaceEl);
+                wordEl.appendChild(glossEl);
+
+                if (word.pos) {
+                    const posEl = document.createElement('div');
+                    posEl.className = 'pos-tag';
+                    posEl.textContent = word.pos;
+                    wordEl.appendChild(posEl);
+                }
+
+                if (word.morphemes.length > 0) {
+                    const morphEl = document.createElement('div');
+                    morphEl.className = 'morphemes';
+                    const forms = word.morphemes.map(m => m.form).join('-');
+                    const glosses = word.morphemes.map(m => m.gloss).join('-');
+                    morphEl.innerHTML = `${forms}<br>${glosses}`;
+                    wordEl.appendChild(morphEl);
+                }
+
+                this.editor.appendChild(wordEl);
+                return wordEl;
+            }
+
+            updateStatus() {
+                const status = document.getElementById('status');
+                const wordCount = this.words.length + (this.currentWordBuffer.trim() ? 1 : 0);
+                const glossedCount = this.words.filter(w => w.gloss).length;
+                status.textContent = `Words: ${wordCount} | Glossed: ${glossedCount} | Cursor: ${this.cursor}`;
+            }
+
+            exportData() {
+                this.finishCurrentWord();
+                const data = {
+                    words: this.words.map(w => ({
+                        surface: w.surface,
+                        gloss: w.gloss,
+                        pos: w.pos,
+                        morphemes: w.morphemes,
+                        notes: w.notes
+                    })),
+                    timestamp: new Date().toISOString(),
+                    wordCount: this.words.length,
+                    glossedCount: this.words.filter(w => w.gloss).length
+                };
+                
+                console.log('Exported data:', JSON.stringify(data, null, 2));
+                
+                // Also download as file
+                const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `glossed-text-${new Date().toISOString().slice(0, 10)}.json`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+            }
+
+            loadSampleText() {
+                this.words = [];
+                this.cursor = 0;
+                this.currentWordBuffer = '';
+
+                const sampleWords = [
+                    { surface: 'casa', gloss: 'house', pos: 'NOUN', morphemes: [{ form: 'cas', gloss: 'house' }, { form: 'a', gloss: 'FEM' }] },
+                    { surface: 'blanca', gloss: 'white', pos: 'ADJ', morphemes: [{ form: 'blanc', gloss: 'white' }, { form: 'a', gloss: 'FEM' }] },
+                    { surface: 'es', gloss: 'is', pos: 'VERB', morphemes: [{ form: 'es', gloss: 'be.3SG' }] },
+                    { surface: 'muy', gloss: 'very', pos: 'ADV', morphemes: [{ form: 'muy', gloss: 'very' }] },
+                    { surface: 'grande', gloss: 'big', pos: 'ADJ', morphemes: [{ form: 'grand', gloss: 'big' }, { form: 'e', gloss: 'M/F' }] }
+                ];
+
+                sampleWords.forEach(wordData => {
+                    const word = new WordUnit(wordData.surface);
+                    Object.assign(word, wordData);
+                    this.words.push(word);
+                });
+
+                this.cursor = this.words.length;
+                this.render();
+                this.updateStatus();
+            }
+
+            importText() {
+                const text = prompt('Paste plain text to import (words will be automatically segmented):');
+                if (!text) return;
+
+                this.words = [];
+                this.cursor = 0;
+                this.currentWordBuffer = '';
+
+                const words = text.trim().split(/\s+/);
+                words.forEach(wordText => {
+                    if (wordText.trim()) {
+                        this.words.push(new WordUnit(wordText.trim()));
+                    }
+                });
+
+                this.cursor = this.words.length;
+                this.render();
+                this.updateStatus();
+            }
+
+            clearEditor() {
+                if (confirm('Clear all text? This cannot be undone.')) {
+                    this.words = [];
+                    this.cursor = 0;
+                    this.currentWordBuffer = '';
+                    this.render();
+                    this.updateStatus();
+                }
+            }
+        }
+
+        // Initialize editor
+        const editorElement = document.getElementById('editor');
+        const editor = new GlossedTextEditor(editorElement);
+        
+        // Make editor available globally
+        window.editor = editor;
+
+        // Focus editor
+        editorElement.focus();
+    </script>
+</body>
+</html>
